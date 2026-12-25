@@ -48,6 +48,7 @@ For browser-based development, quit the desktop app before running `npm run farp
 
 ## Project controls
 
+- **Full access** is the default for new chats. Agents can run commands and edit files without asking first. For less access, change **Default permissions** in Settings or choose a mode for one chat. Project overrides and managed limits still apply.
 - **Capacity** in an open project’s header lets you queue one prompt per line. Defaults are three starts, a 30-minute window and a 25% reserve. Farpoint checks the provider’s reported limits before each start. A running turn may exceed those thresholds. Keep the project open. Switching away cancels future starts.
 - **Agents** shows who delegated each task, where work overlapped and who needs input now. Move the time marker to see which tasks were active together.
 - **Voice Commander** in the sidebar accepts typed commands or configured dictation. Try “What needs me?”, “Read two” or “Tell two to check the tests”. Review the destination and confirm before sending a message or stopping a run. You can have the Mac read a response aloud.
