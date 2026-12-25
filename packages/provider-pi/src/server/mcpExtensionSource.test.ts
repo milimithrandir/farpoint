@@ -100,6 +100,7 @@ describe("Pi orchestration prompt section", () => {
       assert.isDefined(result);
       assert.isTrue(result!.systemPrompt.startsWith(`${event.systemPrompt}\n\n`));
       assert.include(result!.systemPrompt, "orchestrator_capabilities");
+      assert.include(result!.systemPrompt, "ASD-STE100");
       assert.include(result!.systemPrompt, PULL_REQUEST_LINKING_INSTRUCTIONS);
       assert.include(result!.systemPrompt, "## T3 Code browser");
       const withoutBrowser = await loadMcpBridge();
@@ -128,6 +129,7 @@ describe("Pi orchestration prompt section", () => {
       );
     assert.isUndefined(await start());
     assert.include(sections.t3_code_orchestration, t3CodeOrchestrationSections(false)[0]!);
+    assert.include(sections.t3_code_orchestration, "ASD-STE100");
     assert.include(sections.t3_code_orchestration, PULL_REQUEST_LINKING_INSTRUCTIONS);
 
     bridge.restoreActiveTools([...bridge.getActiveTools(), "subagent"]);
