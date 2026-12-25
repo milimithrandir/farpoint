@@ -30,27 +30,31 @@ export function NoProjectsHero() {
         <Empty size="hero" className="flex-1">
           <div className="w-full max-w-lg px-8 py-12">
             <EmptyHeader className="max-w-none">
+              <img alt="" src="/farpoint.svg" width={44} height={44} className="mb-3" />
               <EmptyTitle>
                 <T>What should we work on?</T>
               </EmptyTitle>
               <EmptyDescription>
                 {scratchTargetEnvironmentId === null
-                  ? gt`Add a project to start your first thread.`
-                  : gt`Add a project, or start without one.`}
+                  ? gt`Add a folder to start`
+                  : gt`Talk through an idea or give me a task. I’ll coordinate the work and flag changes of direction here.`}
               </EmptyDescription>
               <div className="mt-6 flex justify-center gap-2">
-                <Button size="sm" onClick={() => openCommandPalette({ open: "add-project" })}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => openCommandPalette({ open: "add-project" })}
+                >
                   <PlusIcon className="size-4" />
-                  <T>Add project</T>
+                  <T>Add folder</T>
                 </Button>
                 {scratchTargetEnvironmentId === null ? null : (
                   <Button
                     size="sm"
-                    variant="outline"
                     onClick={() => void startScratchThread(scratchTargetEnvironmentId)}
                   >
                     <MessageSquareDashedIcon className="size-4" />
-                    <T>Start without a project</T>
+                    <T>New project</T>
                   </Button>
                 )}
               </div>

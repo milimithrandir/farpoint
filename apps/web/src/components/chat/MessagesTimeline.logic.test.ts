@@ -647,7 +647,6 @@ describe("deriveMessagesTimelineRows", () => {
       "steer",
       `turn-fold:${segmentKey}`,
       "final",
-      "late-subagent",
     ]);
     expect(collapsed[1]).toMatchObject({ label: "Worked for 30s" });
     expect(collapsed[3]).toMatchObject({ label: "Continued for 20s", createdAt: time(10) });
@@ -2841,7 +2840,7 @@ describe("linked timeline resources", () => {
           child("d"),
         ],
         expandedRunIds: new Set([runId]),
-        expandedWorkGroupIds: new Set([`agents:${runId}`]),
+        expandedWorkGroupIds: new Set([`agents:${runId}`, `active-work:${runId}`]),
       });
       if (status === "completed") {
         expect(rows.find((row) => row.id === "a")).toMatchObject({
@@ -2909,7 +2908,7 @@ describe("linked timeline resources", () => {
         } as OrchestrationV2ProjectedTurnItem,
       },
     });
-    const rows = deriveMessagesTimelineRows({
+    const input = {
       ...common,
       isWorking: true,
       runningRunId: runId,
@@ -2919,15 +2918,27 @@ describe("linked timeline resources", () => {
         delegation("delegate-a", "a"),
         delegation("delegate-b", "b"),
       ],
+    };
+    const rows = deriveMessagesTimelineRows(input);
+    expect(rows.find((row) => row.kind === "thinking")).toBeUndefined();
+    expect(rows).toMatchObject([{ kind: "working", agents: { running: 2, expanded: false } }]);
+    const opened = deriveMessagesTimelineRows({
+      ...input,
+      expandedWorkGroupIds: new Set([`active-work:${runId}`]),
     });
-    expect(rows.find((row) => row.kind === "thinking")).toMatchObject({
+    expect(opened.find((row) => row.kind === "thinking")).toMatchObject({
       label: "Waiting on 2 subagents",
     });
   });
 
   it("counts follow-ups queued to one linked-environment thread as one subagent", () => {
     const remoteChild = { environmentId: "linked", threadId: "remote-thread", label: "Linked" };
-    const child = (id: string, status: string, remote: boolean): TimelineEntry => ({
+    const child = (
+      id: string,
+      status: string,
+      remote: boolean,
+      childThreadId: ThreadId | null = null,
+    ): TimelineEntry => ({
       id,
       kind: "event",
       createdAt: "2026-09-08T10:00:02Z",
@@ -2940,7 +2951,7 @@ describe("linked timeline resources", () => {
           origin: "app_owned",
           subagentId: id,
           prompt: id,
-          childThreadId: null,
+          childThreadId,
           ...(remote ? { remoteChild } : {}),
         },
       } as OrchestrationV2ProjectedTurnItem,
@@ -2955,12 +2966,23 @@ describe("linked timeline resources", () => {
         child("follow-up-2", "pending", true),
       ],
     });
-    expect(rows.find((row) => row.kind === "thinking")).toMatchObject({
-      label: "Waiting on 2 subagents",
-    });
+    expect(rows.find((row) => row.kind === "thinking")).toBeUndefined();
     expect(rows.find((row) => row.kind === "working")).toMatchObject({
       agents: { running: 2 },
     });
+
+    const questionId = ThreadId.make("pending-input");
+    const awaiting = deriveMessagesTimelineRows({
+      ...common,
+      isWorking: true,
+      runningRunId: runId,
+      subagentRequests: new Map([[questionId, "user_input"]]),
+      timelineEntries: [
+        child("local", "running", false),
+        child("question", "running", false, questionId),
+      ],
+    });
+    expect(awaiting.map((row) => row.id)).toEqual(["working-indicator-row", "question"]);
   });
 
   it("keeps created-chat summaries after the final answer and folds only their timeline rows", () => {
@@ -3175,12 +3197,12 @@ it.each([false, true])(
       expect(ids).not.toContain(hidden);
     }
     if (isWorking) {
-      // The wake still answering stays itemized; the reply before it stays in view.
+      // The wake still answering keeps its own disclosure and the previous reply in view.
       expect(ids).toContain("ack-a");
-      expect(ids).toContain("wake-b");
+      expect(ids).toContain("work-toggle:wake-b");
     } else {
       expect(ids).not.toContain("ack-a");
-      expect(ids).not.toContain("wake-b");
+      expect(ids).not.toContain("work-toggle:wake-b");
       expect(ids).toContain("summary");
       expect(rows.find((row) => row.id === "turn-fold:initial")).toMatchObject({
         label: "Worked for 14s",
@@ -4048,8 +4070,9 @@ describe("live subagents after their parent turn settles", () => {
     prompt: `Inspect ${id}`,
     result: null,
   });
-  const rowsFor = (children: ReadonlyArray<OrchestrationV2TurnItem>) =>
+  const rowsFor = (children: ReadonlyArray<OrchestrationV2TurnItem>, expanded = false) =>
     deriveMessagesTimelineRows({
+      expandedRunIds: new Set(expanded ? [runId] : []),
       timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
         visibleTurnItems: (
           [
@@ -4103,23 +4126,69 @@ describe("live subagents after their parent turn settles", () => {
       supportsConversationRollback: false,
     });
 
-  it.each(["app_owned"] as const)(
-    "keeps a running %s child visible while the rest of the settled turn folds",
-    (origin) => {
-      const rows = rowsFor([child("child", 3, "running", origin)]);
-      expect(rows.map((row) => row.id)).toEqual([
-        "user",
-        `turn-fold:${runId}`,
-        "child",
-        "assistant",
-      ]);
-    },
-  );
+  it("keeps a failed report visible beside a folded batch of completed task results", () => {
+    const notice = (id: string, outcome: "completed" | "failed"): TimelineEntry => ({
+      id,
+      kind: "work",
+      createdAt: "2026-09-08T10:00:02Z",
+      entry: {
+        id,
+        runId,
+        createdAt: "2026-09-08T10:00:02Z",
+        label: id,
+        tone: "info",
+        itemType: "notification",
+        projectedItem: projected({
+          ...base(id, 2),
+          status: "completed",
+          summary: id,
+          type: "notification",
+          source: { kind: "delegated_task", taskIds: [NodeId.make(id)] },
+          outcome,
+        }),
+      },
+    });
+    const input = {
+      isWorking: false,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+      timelineEntries: [
+        notice("one", "completed"),
+        notice("two", "completed"),
+        notice("three", "failed"),
+      ],
+    };
+    const [summary, failure] = deriveMessagesTimelineRows(input);
+    expect(summary).toMatchObject({
+      kind: "work-toggle",
+      summary: "2 task results",
+      expanded: false,
+    });
+    expect(failure).toMatchObject({ kind: "work", id: "three" });
+    if (summary?.kind !== "work-toggle") throw new Error("Missing task summary");
+    const opened = deriveMessagesTimelineRows({
+      ...input,
+      expandedWorkGroupIds: new Set([summary.groupId]),
+    });
+    expect(opened[1]).toMatchObject({
+      kind: "work",
+      groupedEntries: [{ id: "one" }, { id: "two" }],
+    });
+  });
 
-  it("keeps a launch batch visible while any member is still running", () => {
-    const rows = rowsFor([child("done", 3, "completed"), child("live", 4, "running")]);
-    expect(rows.map((row) => row.id)).toEqual(["user", `turn-fold:${runId}`, "done", "assistant"]);
-    expect(rows.find((row) => row.id === "done")).toMatchObject({
+  it("keeps failed and waiting children visible when the parent turn folds", () => {
+    const rows = rowsFor([child("failed", 3, "failed"), child("waiting", 4, "waiting")]);
+    expect(rows.find((row) => row.id === "failed")).toMatchObject({
+      subagents: [{ item: { id: "failed" } }, { item: { id: "waiting" } }],
+    });
+  });
+
+  it("counts live children in the summary and reveals the launch batch on demand", () => {
+    const children = [child("done", 3, "completed"), child("live", 4, "running")];
+    const rows = rowsFor(children);
+    expect(rows.map((row) => row.id)).toEqual(["user", `turn-fold:${runId}`, "assistant"]);
+    expect(rows[1]).toMatchObject({ agents: { running: 1 } });
+    expect(rowsFor(children, true).find((row) => row.id === "done")).toMatchObject({
       subagents: [{ item: { id: "done" } }, { item: { id: "live" } }],
     });
   });

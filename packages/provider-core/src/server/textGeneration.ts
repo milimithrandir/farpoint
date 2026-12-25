@@ -121,7 +121,22 @@ export interface TranscriptionPostProcessingResult {
   transcription: string;
 }
 
+export interface MetaJudgment {
+  action: "continue" | "measure" | "change" | "pause" | "ask";
+  evidence: string;
+  quote: string;
+  reason: string;
+  next: string;
+  verify: string;
+}
+
 export interface ProviderTextGeneration {
+  /** Optional, fresh, structured generation on the exact project selection. */
+  readonly generateMetaReview?: (input: {
+    cwd: string;
+    prompt: string;
+    modelSelection: ModelSelection;
+  }) => Effect.Effect<MetaJudgment, TextGenerationError>;
   readonly generateTranscriptionPostProcessing: (
     input: TranscriptionPostProcessingInput,
   ) => Effect.Effect<TranscriptionPostProcessingResult, TextGenerationError>;

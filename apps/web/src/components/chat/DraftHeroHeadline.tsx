@@ -206,7 +206,7 @@ export function DraftHeroHeadline({
       onClick={openAddProject}
       className="pointer-events-auto inline min-w-0 max-w-full cursor-pointer border-muted-foreground/35 border-b border-dotted text-muted-foreground/60 transition-colors hover:border-muted-foreground/60 hover:text-muted-foreground/80 focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <DraftProjectName value={resolvedProjectTitle ?? gt`Add a project`} singleLine />
+      <DraftProjectName value={resolvedProjectTitle ?? gt`Add a folder`} singleLine />
     </button>
   );
 
@@ -229,7 +229,7 @@ export function DraftHeroHeadline({
             />
           }
         >
-          <T>or start without a project</T>
+          <T>or start without a folder</T>
         </TooltipTrigger>
         {noProjectShortcut ? <TooltipPopup side="bottom">{noProjectShortcut}</TooltipPopup> : null}
       </Tooltip>
@@ -249,8 +249,12 @@ export function DraftHeroHeadline({
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
+      <div className="mb-4 flex items-center gap-2 text-muted-foreground text-sm">
+        <img alt="" src="/farpoint.svg" width={24} height={24} />
+        <T>Farpoint · Project conversation</T>
+      </div>
       {hasResolvedProject && !isScratchDraft ? (
-        <DraftHeroProjectHeading projectName={resolvedProjectTitle ?? gt`Choose a project`}>
+        <DraftHeroProjectHeading projectName={resolvedProjectTitle ?? gt`Choose a folder`}>
           {projectSelector}
         </DraftHeroProjectHeading>
       ) : (
@@ -262,10 +266,16 @@ export function DraftHeroHeadline({
               <Var>{projectSelector}</Var> to start
             </T>
           ) : (
-            <T>Add a project to start</T>
+            <T>Add a folder to start</T>
           )}
         </h1>
       )}
+      <p className="mt-2 max-w-md text-center text-muted-foreground text-sm">
+        <T>
+          Talk through an idea or give me a task. I’ll coordinate the work and flag changes of
+          direction here.
+        </T>
+      </p>
       {scratchWorkspaceRoot === null ? null : (
         <p className="mt-2 flex h-6 w-full items-center justify-center text-sm">
           {isScratchDraft ? projectSelector : orStartWithoutProject}
@@ -310,8 +320,8 @@ function DraftHeroProjectPicker({
 }) {
   const gt = useGT();
   const triggerLabel = isScratchDraft
-    ? gt`No project`
-    : (resolvedProjectTitle ?? gt`Choose a project`);
+    ? gt`No folder`
+    : (resolvedProjectTitle ?? gt`Choose a folder`);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [popupMounted, setPopupMounted] = useState(false);
   const hasPopupContent = pickerOpen || popupMounted;
@@ -360,7 +370,7 @@ function DraftHeroProjectPicker({
         });
   const labelForKey = (key: string) =>
     key === ADD_PROJECT_VALUE
-      ? gt`Add project`
+      ? gt`Add folder`
       : (projectEntryByKey.get(key)?.group.displayName ?? key);
   const selectedKey =
     activeProjectKey.length > 0 && orderedKeys.includes(activeProjectKey) ? activeProjectKey : null;
@@ -445,8 +455,8 @@ function DraftHeroProjectPicker({
         render={<TooltipScrollDismissArea holdPositionOnExit />}
       >
         <ComboboxSearchInput
-          aria-label={gt`Search projects`}
-          placeholder={gt`Search projects...`}
+          aria-label={gt`Search folders`}
+          placeholder={gt`Search folders...`}
           value={pickerQuery}
           onChange={(event) => setPickerQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -461,7 +471,7 @@ function DraftHeroProjectPicker({
           }}
         />
         <ComboboxEmpty>
-          <T>No matching projects.</T>
+          <T>No matching folders.</T>
         </ComboboxEmpty>
         <VirtualizedComboboxList
           items={filteredKeys}

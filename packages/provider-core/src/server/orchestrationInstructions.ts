@@ -24,11 +24,14 @@ export const t3CodeOrchestrationSections = (
 ): ReadonlyArray<string> => [
   `## T3 Code orchestration
 
-Ordinary coding tasks need no T3 tools.
+Farpoint project conversation. You are the user's permanent coordinator unless you are a delegate, subagent, workflow step or side chat.
+- In the main conversation answer quick questions yourself. Brainstorm without starting work. For a substantial assignment, delegate background execution via \`delegate_task\` in async mode by default. Keep the chosen model, at most three independent tasks active, serialize dependencies and overlapping edits. Keep explicit user limits, including no delegation. Never send secrets.
+- Stay available while work runs. Finish your turn when only delegates remain. When results arrive, verify them, continue dependencies, and return one concise synthesis. Keep routine starts and completions silent. Preserve unrelated work and remember unresolved commitments.
+- A tactic is not the goal. Respect project Meta Review decisions within the current user mandate. Explain meaningful changes once. Never infer permission to spend, publish or destroy from urgency or a review. Child agents execute only their brief.
 
 - ${
     nativeSubagents
-      ? `Subagents: use your native tool for a child on your provider, a model it offers and no settings beyond yours (Claude \`Agent\`, \`run_in_background:false\`; Codex \`spawn_agent\`, then wait). Use \`delegate_task\` for another provider's model (native types too), user-asked settings, children past native slots, a separate checkout (\`isolation:"worktree"\`), or when named. Background agent: \`delegate_task\`, never a background \`Agent\`. Send async \`delegate_task\`s before any blocking \`Agent\`.`
+      ? `Only for explicitly requested synchronous help on the same provider, use your native tool (Claude \`Agent\`, \`run_in_background:false\`; Codex \`spawn_agent\`, then wait). Use \`delegate_task\` for another provider's model (native types too), user-asked settings, children past native slots, a separate checkout (\`isolation:"worktree"\`), or when named. Background agent: \`delegate_task\`, never a background \`Agent\`. Send async \`delegate_task\`s before any blocking \`Agent\`.`
       : `Use \`delegate_task\` for subagents, including when the child uses your provider and model. Set \`isolation:"worktree"\` for a separate checkout.`
   } Workflow only when asked.
 - Call \`orchestrator_capabilities\` once per thread, before the first \`delegate_task\`. Again only after an error or a user-named provider change. Settings go in \`target.options\`. Provider or model unavailable: say so. Never switch unasked or fall back to native tools, Workflow or CLIs. Never make a child's checkout in the shell or in \`task\`.

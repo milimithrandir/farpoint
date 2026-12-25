@@ -1,17 +1,8 @@
 import { CircleAlertIcon, RefreshCwIcon } from "lucide-react";
-import {
-  createContext,
-  use,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, use, useId, useState, type ReactNode } from "react";
 
 import type { ThreadSyncPhase } from "@t3tools/client-runtime/state/threads";
 
-import { observeResize } from "~/lib/observeResize";
 import { threadSyncLabel } from "../../threadSync";
 import { cn } from "~/lib/utils";
 import { useMessages } from "gt-react";
@@ -60,16 +51,6 @@ function ThreadNowLine({
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const textRef = useRef<HTMLSpanElement>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- only layout knows whether the text fits, and new text can overflow without a resize; actions that only repeat the text show when it does not fit
-  useLayoutEffect(() => {
-    const text = textRef.current;
-    if (!text) return;
-    const measure = () =>
-      text.parentElement?.toggleAttribute("data-text-cut-off", text.scrollWidth > text.clientWidth);
-    measure();
-    return observeResize(text, measure);
-  });
   return (
     <ThreadNowDisclosureContext value={{ open, setOpen, panelId }}>
       <div className="mx-auto w-full max-w-(--chat-content-max-width)">
@@ -84,12 +65,7 @@ function ThreadNowLine({
             {item.icon}
           </span>
           {/* Actions stay outside the alert: their timer would be announced every second. */}
-          <span
-            role={announce ? "alert" : undefined}
-            dir="auto"
-            ref={textRef}
-            className="min-w-0 truncate"
-          >
+          <span role={announce ? "alert" : undefined} dir="auto" className="min-w-0 truncate">
             {item.title}
             {item.description ? (
               <>
@@ -140,8 +116,8 @@ export function ThreadNow({
 }): ReactNode {
   return (
     <>
-      {attention ? <ThreadNowLine item={attention} announce /> : null}
-      {work ? <ThreadNowLine item={work} /> : null}
+      {attention ? <ThreadNowLine key={attention.id} item={attention} announce /> : null}
+      {work ? <ThreadNowLine key={work.id} item={work} /> : null}
       {goal ? <ThreadNowLine item={goal} /> : null}
     </>
   );

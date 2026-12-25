@@ -24,7 +24,6 @@ export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
-  newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
   newThreadInProjectShortcutLabel: string | null | undefined;
   showNewThreadInProjectHint: boolean;
@@ -43,7 +42,6 @@ export function SidebarThreadHeader({
   hasProjects,
   projectScope,
   onNewThread,
-  newThreadDisabled,
   newThreadShortcutLabel,
   newThreadInProjectShortcutLabel,
   showNewThreadInProjectHint,
@@ -59,8 +57,8 @@ export function SidebarThreadHeader({
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
   const newThreadLabel = newThreadShortcutLabel
-    ? gt`New thread (${{ shortcut: newThreadShortcutLabel }})`
-    : gt`New thread`;
+    ? gt`New project (${{ shortcut: newThreadShortcutLabel }})`
+    : gt`New project`;
 
   return (
     <div className="isolate flex items-center gap-1">
@@ -82,7 +80,7 @@ export function SidebarThreadHeader({
             size="icon-micro"
             variant="ghost-muted"
             className="shrink-0"
-            aria-label={gt`Clear thread search`}
+            aria-label={gt`Clear project search`}
             onClick={() => {
               onClearSearch();
               searchInputRef.current?.focus();
@@ -95,22 +93,21 @@ export function SidebarThreadHeader({
       <div className="flex shrink-0 items-center">
         {hasProjects ? projectScope : null}
         <SidebarHeaderIconButton
-          label={gt`New thread`}
+          label={gt`New project`}
           tooltip={
             showNewThreadInProjectHint ? (
               <span className="flex flex-col gap-0.5">
                 <span>{newThreadLabel}</span>
                 <span className="text-muted-foreground">
                   {newThreadInProjectShortcutLabel
-                    ? gt`New thread in current project: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
-                    : gt`New thread in current project: Shift+click`}
+                    ? gt`New project in current workspace: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
+                    : gt`New project in current workspace: Shift+click`}
                 </span>
               </span>
             ) : (
               newThreadLabel
             )
           }
-          disabled={newThreadDisabled}
           onClick={onNewThread}
         >
           <SquarePenIcon />
@@ -150,7 +147,7 @@ function SidebarSearchInput({
       onFocus={props.onFocus}
       onKeyDown={props.onKeyDown}
       placeholder={gt({ context: "search field placeholder" })`Search`}
-      aria-label={gt`Search threads`}
+      aria-label={gt`Search projects`}
       role="combobox"
       aria-autocomplete="list"
       aria-expanded={resultsVisible}

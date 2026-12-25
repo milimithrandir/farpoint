@@ -189,6 +189,36 @@ function withFakeCodexEnv<A, E, R>(
 }
 
 it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
+  it.effect(
+    "pins Meta Review to the requested model even when discovery lists only a fallback",
+    () => {
+      const vote = {
+        action: "continue",
+        evidence: "m1",
+        quote: "A successful check",
+        reason: "Useful signal",
+        next: "Continue",
+        verify: "Run again",
+      };
+      return withFakeCodexEnv(
+        {
+          output: JSON.stringify(vote),
+          models: ["other-model"],
+          requireArg: "--model gpt-5.4-mini",
+        },
+        (generation) =>
+          Effect.gen(function* () {
+            const result = yield* generation.generateMetaReview!({
+              cwd: process.cwd(),
+              modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+              prompt: "Assess the current direction.",
+            });
+            expect(result).toEqual(vote);
+          }),
+      );
+    },
+  );
+
   it.effect("kills a stalled exec CLI when its request is interrupted", () =>
     Effect.gen(function* () {
       const probe = yield* makeProcessProbe;

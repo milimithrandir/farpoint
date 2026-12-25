@@ -143,7 +143,7 @@ describe("sidebar header new thread", () => {
       </SidebarProvider>,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "New thread", exact: true }), {
+    await userEvent.click(screen.getByRole("button", { name: "New project", exact: true }), {
       modifiers: scenario.shift ? ["Shift"] : [],
     });
 
@@ -761,7 +761,7 @@ describe("sidebar render isolation", () => {
       </SidebarProvider>,
     );
     using _timers = fakeTimers();
-    const search = screen.getByRole("combobox", { name: "Search threads" });
+    const search = screen.getByRole("combobox", { name: "Search projects" });
     await userEvent.fill(search, "Threa");
     const results = screen
       .getByRole("listbox", { name: "Thread search results" })

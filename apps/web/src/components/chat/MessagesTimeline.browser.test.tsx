@@ -723,8 +723,16 @@ describe("MessagesTimeline work rows", () => {
         ),
         { onOpenThread },
       );
+      if (source !== "legacy") {
+        expect(screen.text()).not.toContain("Final implementation report");
+        await screen
+          .getByRole("button", {
+            name: source === "delegated" ? "2 task results" : "1 task result",
+          })
+          .click();
+      }
       if (source === "delegated") {
-        expect(screen.text()).toContain("Final implementation report");
+        await vi.waitFor(() => expect(screen.text()).toContain("Final implementation report"));
         // A result is Markdown: the row shows its text, and text that is not syntax stays.
         expect(screen.text()).toContain("Follow-up Result: # starts a comment in <Config>");
         expect(screen.text()).not.toContain("Old interrupted progress");
@@ -734,7 +742,7 @@ describe("MessagesTimeline work rows", () => {
       } else if (source === "legacy") {
         expect(screen.text()).toContain("Old interrupted progress");
       } else {
-        expect(screen.text()).toContain("Notification fallback");
+        await vi.waitFor(() => expect(screen.text()).toContain("Notification fallback"));
         expect(screen.text()).not.toContain("Old interrupted progress");
       }
     },
@@ -781,6 +789,8 @@ describe("MessagesTimeline work rows", () => {
     );
     await using screen = await renderElement(timeline(parent));
     const work = screen.getByRole("button", { name: /Working/ });
+    await expect.element(work).toHaveAttribute("aria-expanded", "false");
+    await work.click();
     await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(3));
     await screen.getByRole("button", { name: "Show 1 more" }).click();
     await vi.waitFor(() => expect(screen.buttons("Open Subagent")).toHaveLength(4));
@@ -794,6 +804,8 @@ describe("MessagesTimeline work rows", () => {
     });
 
     await screen.rerender(timeline(fork));
+    await expect.element(work).toHaveAttribute("aria-expanded", "false");
+    await work.click();
     await expect.element(work).toHaveAttribute("aria-expanded", "true");
 
     await screen.rerender(timeline(parent));

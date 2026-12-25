@@ -235,6 +235,21 @@ export function fromRunner(
       });
     });
 
+  const generateMetaReview: NonNullable<ProviderTextGeneration["generateMetaReview"]> = (input) =>
+    run({
+      ...input,
+      operation: "generateMetaReview",
+      responseTimeout: "45 seconds",
+      outputSchema: Schema.Struct({
+        action: Schema.Literals(["continue", "measure", "change", "pause", "ask"]),
+        evidence: Schema.String,
+        quote: Schema.String,
+        reason: Schema.String,
+        next: Schema.String,
+        verify: Schema.String,
+      }),
+    });
+
   const generateReviewGuide: ProviderTextGeneration["generateReviewGuide"] = Effect.fn(
     `${name}.generateReviewGuide`,
   )(function* (input) {
@@ -252,6 +267,7 @@ export function fromRunner(
     generatePrContent,
     generateBranchName,
     generateThreadTitle,
+    generateMetaReview,
     generateReviewGuide,
     generateTranscriptionPostProcessing,
   } satisfies ProviderTextGeneration;

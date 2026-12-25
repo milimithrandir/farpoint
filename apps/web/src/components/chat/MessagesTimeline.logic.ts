@@ -934,7 +934,6 @@ function retainedAssistantReplyEntryIds(
 function deriveSupersededAttemptFolds(
   timelineEntries: ReadonlyArray<TimelineEntry>,
   unfoldedRunIds: ReadonlySet<RunId>,
-  liveSubagentEntryIds: ReadonlySet<string>,
   retainedReplyEntryIds: ReadonlySet<string>,
 ): ReadonlyMap<string, SupersededAttemptFold> {
   if (!timelineEntries.some((entry) => entry.attempt?.status === "superseded")) return new Map();
@@ -956,7 +955,6 @@ function deriveSupersededAttemptFolds(
       entry.kind === "mcp-app" ||
       entry.kind === "sent-message" ||
       timelineEntryIsPersistentResourceCard(entry) ||
-      liveSubagentEntryIds.has(entry.id) ||
       (entry.kind === "work" && entry.entry.itemType === "system_notice")
     ) {
       continue;
@@ -1002,39 +1000,6 @@ function deriveUnsettledRunId(
     latestRun.status !== "starting" &&
     latestRun.status !== "waiting";
   return isSettled ? null : latestRun.runId;
-}
-
-// Keep small live batches visible when their launching turn settles.
-function liveSubagentCardEntryIds(entries: ReadonlyArray<TimelineEntry>): ReadonlySet<string> {
-  const visible = new Set<string>();
-  let batch: Array<Extract<TimelineEntry, { kind: "event" }>> = [];
-  const flush = () => {
-    if (batch.length === 0) return;
-    if (
-      batch.length <= INLINE_AGENT_LIMIT &&
-      batch.some((entry) => isLiveSubagentTurnItem(entry.projectedItem.item))
-    ) {
-      for (const entry of batch) visible.add(entry.id);
-    }
-    batch = [];
-  };
-  for (const entry of entries) {
-    if (entry.kind !== "event" || entry.projectedItem.item.type !== "subagent") {
-      flush();
-      continue;
-    }
-    const item = entry.projectedItem.item;
-    const previous = batch.at(-1)?.projectedItem.item;
-    if (
-      previous !== undefined &&
-      (previous.runId !== item.runId || previous.providerTurnId !== item.providerTurnId)
-    ) {
-      flush();
-    }
-    batch.push(entry);
-  }
-  flush();
-  return visible;
 }
 
 function timelineEntryFoldRunId(entry: TimelineEntry, runlessKey: RunId | null): RunId | null {
@@ -1423,7 +1388,6 @@ function deriveTurnFolds(input: {
   latestRun: TimelineLatestRun | null;
   unfoldedRunIds: ReadonlySet<RunId>;
   runlessWorkActive: boolean;
-  liveSubagentEntryIds: ReadonlySet<string>;
   retainedAssistantReplyEntryIds: ReadonlySet<string>;
   resolve: MessageResolver;
 }): ReadonlyMap<string, TurnFold> {
@@ -1486,13 +1450,13 @@ function deriveTurnFolds(input: {
       const isCompaction = timelineEntryIsCompaction(entry);
       const isFoldableTrailingActivity =
         entry.kind === "work" && workEntryIsFoldableTrailingActivity(entry.entry);
-      if (!isCompaction && index > terminalEntryIndex && !isFoldableTrailingActivity) {
+      const subagent = entry.kind === "event" && entry.projectedItem.item.type === "subagent";
+      if (!isCompaction && index > terminalEntryIndex && !isFoldableTrailingActivity && !subagent) {
         continue;
       }
       if (
         entry.id === visibleCompactionId ||
         timelineEntryIsPersistentResourceCard(entry) ||
-        input.liveSubagentEntryIds.has(entry.id) ||
         input.retainedAssistantReplyEntryIds.has(entry.id)
       ) {
         continue;
@@ -1938,7 +1902,6 @@ function deriveTimelineTurnFolds(
     latestRun: input.latestRun ?? null,
     unfoldedRunIds: activeVisualResponseRunIds,
     runlessWorkActive: input.isWorking && input.runlessWorkActive === true,
-    liveSubagentEntryIds: liveSubagentCardEntryIds(timelineEntries),
     retainedAssistantReplyEntryIds: new Set([
       ...retainedAssistantReplyEntryIds(timelineEntries),
       ...deriveFoldRetainedAssistantEntryIds(
@@ -2021,12 +1984,10 @@ export function deriveMessagesTimelineRows(
   const pendingSecrets: MessagesTimelineRow[] = [];
   const terminalAssistantMessageIds = deriveTerminalAssistantMessageIds(timelineEntries);
   const failedRunIds = failedTimelineRunIds(timelineEntries, input.latestRun ?? null);
-  const liveSubagentEntryIds = liveSubagentCardEntryIds(timelineEntries);
   const retainedAssistantReplyIds = retainedAssistantReplyEntryIds(timelineEntries);
   const supersededFoldsByAnchorEntryId = deriveSupersededAttemptFolds(
     timelineEntries,
     failedRunIds,
-    liveSubagentEntryIds,
     retainedAssistantReplyIds,
   );
   const supersededWorkItemIds = new Set(
@@ -2056,7 +2017,6 @@ export function deriveMessagesTimelineRows(
           latestRun: input.latestRun ?? null,
           unfoldedRunIds: activeVisualResponseRunIds,
           runlessWorkActive,
-          liveSubagentEntryIds,
           retainedAssistantReplyEntryIds: new Set([
             ...retainedAssistantReplyIds,
             ...deriveFoldRetainedAssistantEntryIds(input.timelineEntries, separateWakeRunIds),
@@ -2146,8 +2106,8 @@ export function deriveMessagesTimelineRows(
       }
     }
     if (agentIds.length === 0) continue;
-    const groupId = `collapsed-work:${runId}`;
-    const collapsed = active && input.expandedWorkGroupIds?.has(groupId);
+    const groupId = `active-work:${runId}`;
+    const collapsed = active && !input.expandedWorkGroupIds?.has(groupId);
     const agents = { running: countLiveSubagentTurnItems(items) };
     if (active) workingAgents = { ...agents, groupId, expanded: !collapsed };
     else agentsByRun.set(runId, agents);
@@ -2182,6 +2142,18 @@ export function deriveMessagesTimelineRows(
     input.toolCallVisibility !== "showAll" &&
     input.toolCallVisibility !== "zen" &&
     workEntryHiddenByToolCallVisibility(entry, input.toolCallVisibility);
+
+  const isDelegatedResult = (entry: WorkLogEntry) => {
+    const item = entry.projectedItem?.item;
+    return (
+      item?.type === "notification" &&
+      item.source.kind === "delegated_task" &&
+      item.outcome === "completed" &&
+      item.status !== "failed" &&
+      entry.tone !== "error" &&
+      !workEntryDisplayIndicatesToolFailure(entry)
+    );
+  };
 
   const isStandaloneNotification = (entry: WorkLogEntry) =>
     entry.itemType === "notification" &&
@@ -2558,6 +2530,43 @@ export function deriveMessagesTimelineRows(
     }
 
     if (timelineEntry.kind === "work") {
+      if (isDelegatedResult(timelineEntry.entry)) {
+        const results = [timelineEntry.entry];
+        while (index + 1 < timelineEntries.length && index + 1 !== activeTurnHeaderIndex) {
+          const next = timelineEntries[index + 1]!;
+          if (
+            next.kind !== "work" ||
+            !isDelegatedResult(next.entry) ||
+            collapsedEntryIds.has(next.id) ||
+            collapsedSupersededEntryIds.has(next.id) ||
+            foldsByAnchorEntryId.has(next.id) ||
+            supersededFoldsByAnchorEntryId.has(next.id)
+          )
+            break;
+          results.push(next.entry);
+          index++;
+        }
+        const groupId = workGroupId(timelineEntry.id);
+        const expanded = input.expandedWorkGroupIds?.has(groupId) ?? false;
+        const count = results.length;
+        nextRows.push({
+          kind: "work-toggle",
+          id: `work-toggle:${timelineEntry.id}`,
+          historyEndOrdinal: results.at(-1)?.projectedItem?.item.ordinal,
+          createdAt: timelineEntry.createdAt,
+          groupId,
+          expanded,
+          hiddenCount: count,
+          summary: resolve(
+            msg`${plural({ count }, { one: part`${{ count }} task result`, other: part`${{ count }} task results` })}`,
+          ),
+          summaryKind: "agent-tool",
+          hasFailure: false,
+        });
+        if (expanded)
+          nextRows.push(expandedWorkGroupRow(groupId, timelineEntry.createdAt, results));
+        continue;
+      }
       if (
         isPendingApproval(timelineEntry.entry) ||
         (timelineEntry.entry.itemType === "error" &&

@@ -1,9 +1,8 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
 import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
-import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2PendingBackgroundTask } from "@t3tools/contracts/orchestrationV2";
 import {
   backgroundWorkHoldsCompletion,
@@ -11,14 +10,12 @@ import {
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { T, useGT, useMessages } from "gt-react";
-import { useId, useState, type ComponentProps } from "react";
+import { useId, type ComponentProps } from "react";
 
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useChildThreadInputs, useQuietThreadShell } from "../../state/entities";
-import { orchestrationEnvironment } from "../../state/orchestration";
-import { useEnvironmentQuery } from "../../state/query";
 import { InlineButton } from "../ui/button";
 import { BackgroundWorkStatus } from "./AgentElapsed";
 import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
@@ -29,16 +26,11 @@ import { threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { SubagentTurnItemLink } from "./V2LifecycleRow";
 import { WatchedPullRequests } from "./WatchedPullRequests";
 
-interface BackgroundWorkCommonProps {
+export interface BackgroundWorkDetailsProps {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
   readonly turnItems: ThreadStructure["turnItems"];
-  /** The single task's text as the line shows it; without it, Details is always offered. */
-  readonly lineLabel: string | undefined;
-}
-
-export interface BackgroundWorkDetailsProps extends BackgroundWorkCommonProps {
   readonly onOpenThread: ComponentProps<typeof SubagentTurnItemLink>["onOpenThread"];
 }
 
@@ -46,7 +38,6 @@ function buildBackgroundSections(
   tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
   turnItems: ThreadStructure["turnItems"],
   streamsOutput: boolean,
-  lineLabel: string | undefined,
   gt: ReturnType<typeof useGT>,
 ) {
   const kindLabel = (kind: string) => {
@@ -91,11 +82,6 @@ function buildBackgroundSections(
       const agent = task.kind === "subagent" && item?.type === "subagent" ? item : undefined;
       const childThreadId =
         task.kind === "subagent" ? (task.childThreadId ?? agent?.childThreadId) : undefined;
-      const addsToLine =
-        (describedApart && description !== lineLabel) ||
-        (!!command && command.trim() !== lineLabel) ||
-        !!childThreadId ||
-        !!agent;
       return {
         task,
         item,
@@ -105,7 +91,6 @@ function buildBackgroundSections(
         outputItemId,
         childThreadId,
         agent,
-        addsToLine,
       };
     });
 }
@@ -176,49 +161,10 @@ function PendingSubagentRow({
   );
 }
 
-export function BackgroundWorkDetailsTrigger(props: BackgroundWorkCommonProps) {
-  const gt = useGT();
+export function BackgroundWorkDetailsTrigger() {
   const { open, setOpen, panelId } = useThreadNowDisclosure();
-  const streamsOutput = useCommandOutputStreaming(props.environmentId);
-  const sections = buildBackgroundSections(
-    props.tasks,
-    props.turnItems,
-    streamsOutput,
-    props.lineLabel,
-    gt,
-  );
-  const [only] = props.tasks.length === 1 ? sections : [];
-  const [outputSeenFor, setOutputSeenFor] = useState<TurnItemId | null>(null);
-  // Only the output says whether a running command has printed anything, so watch it until the
-  // first text arrives, then stop. A silent command sends nothing after the first frame.
-  const probedItemId =
-    !open && only && !only.addsToLine && only.outputItemId !== outputSeenFor
-      ? only.outputItemId
-      : undefined;
-  const probe = useEnvironmentQuery<CommandOutputView, unknown>(
-    only && probedItemId
-      ? orchestrationEnvironment.v2.commandOutput({
-          environmentId: props.environmentId,
-          input: {
-            threadId: only.task.sourceThreadId ?? only.item?.threadId ?? props.threadId,
-            itemId: probedItemId,
-          },
-        })
-      : null,
-  );
-  if (probedItemId && probe.data && probe.data.output.text.length > 0) {
-    setOutputSeenFor(probedItemId);
-  }
-  const repeatsLine =
-    !!only && !only.addsToLine && (!only.outputItemId || only.outputItemId !== outputSeenFor);
   return (
-    <InlineButton
-      aria-expanded={open}
-      aria-controls={panelId}
-      // Expanding details that only repeat the line is noise, unless the line is cut off or already open.
-      className={!open && repeatsLine ? "hidden in-data-text-cut-off:inline-flex" : undefined}
-      onClick={() => setOpen(!open)}
-    >
+    <InlineButton aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}>
       {open ? <T>Hide</T> : <T>Details</T>}
     </InlineButton>
   );
@@ -233,13 +179,7 @@ function BackgroundWorkDetailsContent(
   const parentRef = scopeThreadRef(props.environmentId, props.threadId);
   const requests = useChildThreadInputs(parentRef);
   const watches = props.tasks.filter(isPullRequestWatchTask);
-  const sections = buildBackgroundSections(
-    props.tasks,
-    props.turnItems,
-    streamsOutput,
-    props.lineLabel,
-    gt,
-  );
+  const sections = buildBackgroundSections(props.tasks, props.turnItems, streamsOutput, gt);
   const agents = sections
     .filter((row) => row.task.kind === "subagent")
     .map((row) => {

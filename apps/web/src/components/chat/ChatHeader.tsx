@@ -104,8 +104,9 @@ export const ChatHeader = memo(function ChatHeader({
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
   const iconFallbacks = useProjectIconFallbacks(activeProject, projectGroupingSettings);
   const activeProjectName = activeProject
-    ? (scratchProjectDefaultLabel(activeProject, m) ??
-      resolveProjectDisplayTitle(activeProject, projects, projectGroupingSettings))
+    ? scratchProjectDefaultLabel(activeProject, m) === null
+      ? resolveProjectDisplayTitle(activeProject, projects, projectGroupingSettings)
+      : gt`No folder`
     : undefined;
   const activeProjectCwd = activeProject?.workspaceRoot ?? null;
   const interfaceFont = useClientSettings((settings) => settings.fontFamilySans);
@@ -324,7 +325,7 @@ export const ChatHeader = memo(function ChatHeader({
                   render={
                     <button
                       type="button"
-                      aria-label={gt`New thread in ${{ project: activeProjectName }}`}
+                      aria-label={gt`New project in ${{ project: activeProjectName }}`}
                       onClick={onNewThreadInProject}
                       className="inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                       data-abandons-rename
@@ -333,7 +334,7 @@ export const ChatHeader = memo(function ChatHeader({
                   label={
                     <>
                       <T>
-                        New thread in <Var>{activeProjectName}</Var>
+                        New project in <Var>{activeProjectName}</Var>
                       </T>
                     </>
                   }

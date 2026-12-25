@@ -207,6 +207,18 @@ export const makeLazyProviderTextGeneration = Effect.fn("ProviderTextGeneration.
       );
 
     return {
+      generateMetaReview: (input) =>
+        Effect.flatMap(
+          resolve("generateMetaReview"),
+          (service) =>
+            service.generateMetaReview?.(input) ??
+            Effect.fail(
+              new TextGenerationError({
+                operation: "generateMetaReview",
+                detail: "Meta Review unavailable for this provider.",
+              }),
+            ),
+        ),
       generateTranscriptionPostProcessing: (input) =>
         Effect.flatMap(resolve("generateTranscriptionPostProcessing"), (service) =>
           service.generateTranscriptionPostProcessing(input),

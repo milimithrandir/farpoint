@@ -98,6 +98,10 @@ import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProviderRuntimeRecoveryService from "./ProviderRuntimeRecoveryService.ts";
 import * as EventStore from "./EventStore.ts";
+import {
+  makeCapturingCodexAdapter,
+  type CapturedTurn,
+} from "../../testkit/CapturingCodexAdapter.ts";
 import * as ProjectionReplay from "../../testkit/ProjectionReplay.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { resolveAutoSettlementAt } from "./ThreadSettlementService.ts";
@@ -400,7 +404,7 @@ const layerProjectionReplayTest = ProjectionReplay.layer.pipe(
   ),
 );
 
-const layerTest = Layer.mergeAll(
+const layerRuntimeTest = Layer.mergeAll(
   RuntimeLayer.layer,
   layerProjectionReplayTest,
   RuntimeLayer.layerEventSink,
@@ -417,9 +421,10 @@ const layerTest = Layer.mergeAll(
   Layer.provide(layerCheckpointStoreTest),
   Layer.provide(layerServerConfig),
   Layer.provideMerge(ServerSettings.layerTest()),
-  Layer.provide(layerTestProviderInstanceRegistry),
-  Layer.provide(layerPlatformTest),
 );
+const withTestRegistry = (registry: typeof layerTestProviderInstanceRegistry) =>
+  layerRuntimeTest.pipe(Layer.provide(registry), Layer.provide(layerPlatformTest));
+const layerTest = withTestRegistry(layerTestProviderInstanceRegistry);
 
 const layerLegacyImportTest = Layer.merge(RuntimeLayer.layer, layerProjectionReplayTest).pipe(
   Layer.provide(layerGitWorkflowTest),
@@ -1218,6 +1223,137 @@ const layerSharedApplicationDataPlaneTest = Layer.mergeAll(
   Layer.provide(ServerSettings.layerTest()),
   Layer.provide(layerTestProviderInstanceRegistry),
   Layer.provide(layerPlatformTest),
+);
+
+it.effect(
+  "Farpoint Meta Review forwards an audited proposal with evidence from a completed turn",
+  () =>
+    Effect.gen(function* () {
+      vi.stubEnv("FARPOINT_META", "on");
+      yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
+      const captured = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const quote = "No improvement after three trials.";
+      const next = "Measure end-to-end latency.";
+      const calls: Array<{ prompt: string; cwd: string; modelSelection: ModelSelection }> = [];
+      const instance: ProviderInstance = {
+        ...providerInstance,
+        orchestrationAdapter: makeCapturingCodexAdapter(captured, {
+          response: quote,
+          modelSelection,
+        }),
+        textGeneration: {
+          ...providerInstance.textGeneration,
+          generateMetaReview: (input) =>
+            Effect.sync(() => {
+              calls.push(input);
+              return {
+                action: "measure" as const,
+                evidence: "m1",
+                quote,
+                reason: "The proxy has stalled.",
+                next,
+                verify: "Compare with a baseline.",
+              };
+            }),
+        },
+      };
+      const registry = Layer.effect(
+        ProviderInstanceRegistry.ProviderInstanceRegistry,
+        Effect.map(ProviderInstanceRegistry.ProviderInstanceRegistry, (base) => ({
+          ...base,
+          getInstance: (id: ProviderInstanceId) =>
+            Effect.succeed(id === instance.instanceId ? instance : undefined),
+          listInstances: Effect.succeed([instance]),
+        })),
+      ).pipe(Layer.provide(layerTestProviderInstanceRegistry));
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        yield* EffectWorker.runDaemon.pipe(Effect.forkScoped);
+        const sink = yield* EventSink.EventSinkV2;
+        const threads = yield* ThreadManagementService.ThreadManagementService;
+        const projectId = ProjectId.make("review-project");
+        const cwd = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
+        const threadId = ThreadId.make("farpoint-review");
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("review-create"),
+          createdBy: "user",
+          creationSource: "web",
+          threadId,
+          projectId,
+          title: "Latency",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: cwd,
+        });
+        const send = (text: string) =>
+          Effect.gen(function* () {
+            yield* orchestrator.dispatch({
+              type: "message.dispatch",
+              commandId: CommandId.make(text),
+              createdBy: "user",
+              creationSource: "web",
+              threadId,
+              messageId: MessageId.make(text),
+              text,
+              attachments: [],
+              dispatchMode: { type: "start_immediately" },
+            });
+            const { run } = yield* threads.waitForThread({ projectId, threadId, timeoutMs: 5000 });
+            assert.equal(run?.status, "completed");
+            return yield* orchestrator.getThreadProjection(threadId);
+          });
+        const first = yield* send("Reduce latency");
+        const reply = first.turnItems.find((item) => item.type === "assistant_message")!;
+        // CapturingCodexAdapter emits only a turn item. Real adapters also persist the reply.
+        const now = yield* DateTime.now;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make("review-reply"),
+              type: "message.updated",
+              threadId,
+              occurredAt: now,
+              payload: {
+                id: reply.messageId,
+                threadId,
+                runId: reply.runId,
+                nodeId: reply.nodeId,
+                role: "assistant",
+                createdBy: "agent",
+                creationSource: "provider",
+                text: reply.text,
+                attachments: [],
+                streaming: false,
+                createdAt: now,
+                updatedAt: now,
+              },
+            },
+          ],
+        });
+        const reviewed = yield* send("Meta Review");
+        assert.lengthOf(calls, 3);
+        for (const call of calls) {
+          assert.equal(call.cwd, cwd);
+          assert.deepEqual(call.modelSelection, modelSelection);
+          assert.include(call.prompt, "Reduce latency");
+          assert.include(call.prompt, quote);
+        }
+        assert.notInclude(calls[1]!.prompt, next);
+        assert.include(calls[2]!.prompt, next);
+        const turns = yield* Ref.get(captured);
+        assert.lengthOf(turns, 2);
+        assert.include(turns[1]!.text, next);
+        assert.isTrue(turns[1]!.text.endsWith("Meta Review"));
+        assert.isTrue(
+          reviewed.turnItems.some(
+            (item) => item.type === "system_notice" && item.message.includes(next),
+          ),
+        );
+      }).pipe(Effect.provide(withTestRegistry(Layer.merge(registry, ModelManifest.layerTest))));
+    }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {

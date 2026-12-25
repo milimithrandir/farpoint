@@ -1,3 +1,7 @@
+import * as Config from "effect/Config";
+import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
+import * as Farpoint from "./Farpoint.ts";
+import { ProviderInstanceRegistry } from "../provider/ProviderInstanceRegistry.ts";
 import {
   CommandId,
   RunId,
@@ -443,6 +447,7 @@ export interface ProviderTurnStartServiceV2Shape {
     readonly threadId: ThreadId;
     readonly runId: RunId;
     readonly willRetry?: boolean;
+    readonly reprocessing?: boolean;
     readonly launchSlot?: DelegateLaunches.LaunchSlot | undefined;
   }) => Effect.Effect<void, ProviderTurnStartError>;
   readonly failStartingRun: (input: {
@@ -487,6 +492,11 @@ export const layer: Layer.Layer<
   ProviderTurnStartServiceV2,
   Effect.gen(function* () {
     const launches = yield* DelegateLaunches.DelegateLaunches;
+    const instances = yield* Effect.serviceOption(ProviderInstanceRegistry);
+    const metaMode = yield* Config.String("FARPOINT_META").pipe(
+      Config.withDefault("on"),
+      Effect.orElseSucceed(() => "off"),
+    );
     const eventSink = yield* EventSink.EventSinkV2;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
     const contextHandoffService = yield* ContextHandoffService.ContextHandoffServiceV2;
@@ -1019,6 +1029,7 @@ export const layer: Layer.Layer<
         readonly threadId: ThreadId;
         readonly runId: RunId;
         readonly willRetry?: boolean;
+        readonly reprocessing?: boolean;
       },
       captureStartingRun: (run: OrchestrationV2Run) => void,
       admissionValid: Effect.Effect<boolean> | undefined,
@@ -2087,7 +2098,97 @@ export const layer: Layer.Layer<
             pullRequests: projection.thread.pullRequests,
             compactionMessageIds: compactionMessageIds(),
           });
+      const handoffRuns = yield* Effect.cached(
+        projection.omittedCompletedRuns
+          ? projectionStore
+              .getThreadRecords(threadId, ["runs"])
+              .pipe(Effect.map((records) => records.runs))
+          : Effect.succeed(projection.runs),
+      );
+      const projectTurn =
+        !isDelegatedAppThread(projection.thread) &&
+        !projection.thread.lineage.sideChat &&
+        !message.workflowScript &&
+        !message.scheduledTaskId &&
+        !manualResume &&
+        !slashCommand &&
+        !goalCommand &&
+        !message.idleCompaction &&
+        run.outputSchema === undefined &&
+        !compactionMessageIds().has(run.userMessageId);
+      let meta = Farpoint.silent;
+      if (
+        projectTurn &&
+        metaMode !== "off" &&
+        !run.freshContext &&
+        !input.reprocessing &&
+        (Farpoint.due(
+          run.ordinal - Math.max(0, contextBoundary - 1),
+          message.delegatedCompletion !== undefined,
+        ) ||
+          (message.createdBy === "user" && /^meta review[.!?]?$/i.test(message.text.trim()))) &&
+        attempt.reason === "initial" &&
+        !run.restartContinuationOfRunId
+      ) {
+        meta = yield* Effect.gen(function* () {
+          if (
+            Option.isNone(instances) ||
+            (session.driver !== "codex" && session.driver !== "claudeAgent")
+          )
+            return Farpoint.unavailable;
+          const instance = yield* instances.value.getInstance(run.modelSelection.instanceId);
+          const generate = instance?.textGeneration.generateMetaReview;
+          const cwd = resolvedRuntimePolicy.cwd;
+          if (!generate || !cwd || !instance) return Farpoint.unavailable;
+          const available = yield* instance.snapshot.getSnapshot;
+          if (
+            exhaustedUsageWindow(
+              available,
+              DateTime.toEpochMillis(yield* DateTime.now),
+              run.modelSelection.model,
+            )
+          )
+            return Farpoint.unavailable;
+          const sources = Farpoint.historyWindow(yield* handoffRuns, contextBoundary, run.ordinal);
+          if (!sources.length) return Farpoint.silent;
+          const ids = sources.map((r) => r.id);
+          const { messages, turnItems } = yield* projectionStore.getThreadRecords(
+            threadId,
+            ["messages", "turnItems"],
+            {
+              messageRunIds: ids,
+              turnItemRunIds: ids,
+              turnItemTypes: ["assistant_message"],
+            },
+          );
+          const roots = new Map(sources.map((r) => [r.id, r.providerThreadId]));
+          const allowed = new Set(sources.map((r) => r.userMessageId));
+          for (const item of turnItems) {
+            if (
+              item.type === "assistant_message" &&
+              item.runId &&
+              roots.get(item.runId) === item.providerThreadId &&
+              item.status === "completed" &&
+              item.phase !== "commentary" &&
+              item.phase !== "partial_answer"
+            )
+              allowed.add(item.messageId);
+          }
+          return yield* Farpoint.review({
+            messages: [...messages.filter((m) => allowed.has(m.id) && !m.scheduledTaskId), message],
+            generate,
+            cwd,
+            modelSelection: run.modelSelection,
+            current: isCurrentAttemptInStatus("starting").pipe(Effect.orElseSucceed(() => false)),
+          });
+        }).pipe(
+          Effect.timeout("90 seconds"),
+          Effect.orElseSucceed(() => Farpoint.unavailable),
+        );
+        if (!(yield* isCurrentAttemptInStatus("starting"))) return;
+      }
       const turnContext = [
+        meta.context,
         !compactionMessageIds().has(run.userMessageId) &&
         previousTurnInterruptedOnFailure({ run, runs: projection.runs, providerTurns })
           ? SERVER_FAILURE_INTERRUPT_NOTE
@@ -2338,13 +2439,6 @@ export const layer: Layer.Layer<
           );
           return { handoffs, attachments };
         },
-      );
-      const handoffRuns = yield* Effect.cached(
-        projection.omittedCompletedRuns
-          ? projectionStore
-              .getThreadRecords(threadId, ["runs"])
-              .pipe(Effect.map((records) => records.runs))
-          : Effect.succeed(projection.runs),
       );
       const prepareRecoveryHandoff = Effect.fn("ProviderTurnStartService.prepareRecoveryHandoff")(
         function* () {
@@ -3326,6 +3420,36 @@ export const layer: Layer.Layer<
             });
           }
         }
+      }
+      if (meta.notice) {
+        events.push({
+          id: yield* idAllocator.allocate.event({ threadId }),
+          type: "turn-item.updated",
+          threadId,
+          runId,
+          nodeId: rootNode.id,
+          providerInstanceId: run.providerInstanceId,
+          occurredAt: now,
+          payload: {
+            id: idAllocator.derive.runSignalTurnItem({ runId, signal: "farpoint-meta" }),
+            threadId,
+            runId,
+            nodeId: rootNode.id,
+            providerThreadId: runningProviderThread.id,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: run.ordinal * 100 + 1,
+            status: "completed",
+            title: "Meta Review",
+            type: "system_notice",
+            level: "info",
+            startedAt: now,
+            updatedAt: now,
+            completedAt: now,
+            message: meta.notice,
+          },
+        });
       }
       const runningWrite = yield* eventSink.writeIfRunCurrent({
         threadId: projection.thread.id,

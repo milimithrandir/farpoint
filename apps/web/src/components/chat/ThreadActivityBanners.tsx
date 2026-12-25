@@ -18,7 +18,6 @@ import {
   type RunStopPresentation,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { childThreadInputsTitle } from "@t3tools/client-runtime/state/threads";
-import { commandDisplayText } from "@t3tools/client-runtime/work-log/command-label";
 import * as DateTime from "effect/DateTime";
 import { mSource, msg, T, Var } from "gt-react";
 import {
@@ -275,103 +274,49 @@ function backgroundWorkNowItem(
   resolve: MessageResolver,
 ): ThreadNowItem | null {
   const { onOpenThread } = input;
-  const presentation = presentPendingBackgroundWork(input.tasks, resolve);
+  const [only] = input.tasks.length === 1 ? input.tasks : [];
+  // A named single task puts its full command or prompt in the title. Keep it in Details.
+  const presentation = presentPendingBackgroundWork(
+    only && !forUser ? [{ ...only, description: undefined }] : input.tasks,
+    resolve,
+  );
   if (presentation === null) return null;
-  const rows = presentation.items.map((task) => {
-    const itemKey =
-      input.tasks.find((pending) => pending.taskId === task.taskId)?.nativeItemId ?? task.taskId;
-    // Same key derivePendingBackgroundWork gives turn-item tasks; subagent items carry progress.
-    const item = input.turnItems.findLast(
-      (candidate) => (candidate.nativeItemRef?.nativeId || candidate.id) === itemKey,
-    );
-    const subagent = item?.type === "subagent" ? item : undefined;
-    return {
-      task,
-      taskId: task.taskId,
-      kind: task.kind,
-      label:
-        item?.type === "command_execution" && commandDisplayText(item.input) === task.label ? (
-          <span className="font-mono in-data-[slot=popover-popup]:whitespace-pre-wrap">
-            {task.label}
-          </span>
-        ) : task.label.includes("\n") ? (
-          <span className="in-data-[slot=popover-popup]:whitespace-pre-wrap">{task.label}</span>
-        ) : (
-          task.label
-        ),
-      activity: subagent?.progress?.replace(/\s+/gu, " ").trim() || null,
-      startedAtMs: item?.startedAt ? DateTime.toEpochMillis(item.startedAt) : null,
-      updatedAtMs: subagent ? DateTime.toEpochMillis(subagent.updatedAt) : 0,
-    };
-  });
-  const [only] = rows.length === 1 ? rows : [];
-  const newest = rows
-    .filter((row) => row.activity)
-    .toSorted((left, right) => right.updatedAtMs - left.updatedAtMs)[0];
-  const isCommand = (row: (typeof rows)[number]) => row.task.kind !== "subagent";
-  const startedAtMs = only?.startedAtMs ?? null;
+  const itemKey = only?.nativeItemId ?? only?.taskId;
+  const startedAt =
+    forUser && only
+      ? input.turnItems.findLast((item) =>
+          only.itemId === undefined
+            ? (item.nativeItemRef?.nativeId || item.id) === itemKey
+            : item.id === only.itemId,
+        )?.startedAt
+      : null;
   return {
     id: `${forUser ? "user-action" : "background-work"}:${input.threadId}`,
     icon: forUser ? (
       <UserExclamationIcon className="text-info-foreground" />
-    ) : rows.every(isCommand) ? (
+    ) : input.tasks.every((task) => task.kind !== "subagent") ? (
       <TerminalIcon />
     ) : (
       <CircleDashedIcon />
     ),
-    title: forUser ? (
-      <T>Waiting on you</T>
-    ) : only && typeof only.label !== "string" && only.task.label !== only.task.kind ? (
-      <>
-        {presentation.waiting ? (
-          <T>
-            Waiting · <Var>{only.label}</Var>
-          </T>
-        ) : (
-          <T>
-            Running · <Var>{only.label}</Var>
-          </T>
-        )}
-      </>
-    ) : (
-      presentation.title
-    ),
-    description: forUser ? (
-      compactBackgroundWorkLabels(rows, resolve).map((row, index) => (
-        <Fragment key={row.taskId}>
-          {index > 0 ? ", " : null}
-          {row.label}
-        </Fragment>
-      ))
-    ) : only ? (
-      only.activity
-    ) : newest ? (
-      <>
-        {newest.label}: {newest.activity}
-      </>
-    ) : (
-      compactBackgroundWorkLabels(rows, resolve).map((row, index) => (
-        <Fragment key={row.taskId}>
-          {index > 0 ? ", " : null}
-          {row.label}
-        </Fragment>
-      ))
-    ),
+    title: forUser ? <T>Waiting on you</T> : presentation.title,
+    description: forUser
+      ? compactBackgroundWorkLabels(presentation.items, resolve).map((row, index) => (
+          <Fragment key={row.taskId}>
+            {index > 0 ? ", " : null}
+            {row.label}
+          </Fragment>
+        ))
+      : null,
     actions: (
       <>
-        {startedAtMs === null ? null : (
+        {!startedAt ? null : (
           <span
-            ref={tickLiveDuration(startedAtMs, resolve, input.locale)}
+            ref={tickLiveDuration(DateTime.toEpochMillis(startedAt), resolve, input.locale)}
             className="tabular-nums"
           />
         )}
-        <BackgroundWorkDetailsTrigger
-          environmentId={input.environmentId}
-          threadId={input.threadId}
-          tasks={input.tasks}
-          turnItems={input.turnItems}
-          lineLabel={forUser ? undefined : only?.task.label}
-        />
+        <BackgroundWorkDetailsTrigger />
         {input.showStop ? (
           <InlineButton disabled={input.stopDisabled} onClick={() => void input.onStop()}>
             {input.stopping ? (
@@ -390,7 +335,6 @@ function backgroundWorkNowItem(
         tasks={input.tasks}
         turnItems={input.turnItems}
         onOpenThread={onOpenThread}
-        lineLabel={forUser ? undefined : only?.task.label}
       />
     ),
   };
