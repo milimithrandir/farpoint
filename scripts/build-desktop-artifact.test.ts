@@ -24,6 +24,7 @@ import {
   readWorkspaceConfig,
   createBuildConfig,
   DESKTOP_FILE_EXCLUSIONS,
+  MAC_APPLE_SPEECH_EXTRA_RESOURCES,
   packWindowsServerAsar,
   pruneOnnxBindings,
   renderMacPasskeyEntitlements,
@@ -315,7 +316,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       }),
   );
 
-  it.effect("omits update feeds for pull request preview builds", () =>
+  it.effect("keeps Mac builds independent of upstream release feeds", () =>
     Effect.gen(function* () {
       const preview = yield* createBuildConfig(
         "mac",
@@ -348,18 +349,34 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
 
       assert.isNull(preview.publish);
       assert.isNull(previewChannel.publish);
-      assert.deepStrictEqual(release.publish, [
-        {
-          provider: "github",
-          owner: "pingdotgg",
-          repo: "t3code",
-          releaseType: "release",
-        },
-      ]);
+      assert.isNull(release.publish);
+      assert.equal(release.appId, "io.github.milimithrandir.farpoint");
+      assert.equal(release.productName, "Farpoint");
     }).pipe(
       Effect.provide(
         ConfigProvider.layer(
           ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "pingdotgg/t3code" } }),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("allows only unsigned Mac builds to omit the Apple Speech helper", () =>
+    Effect.gen(function* () {
+      const mac = (signed: boolean) =>
+        createBuildConfig("mac", "dir", "0.0.33", signed, false, undefined, undefined);
+      const local = yield* mac(false);
+      const release = yield* mac(true);
+      assert.isArray(local.extraResources);
+      assert.isArray(release.extraResources);
+      for (const resource of MAC_APPLE_SPEECH_EXTRA_RESOURCES) {
+        assert.notDeepInclude(local.extraResources, resource);
+        assert.deepInclude(release.extraResources, resource);
+      }
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { FARPOINT_SKIP_APPLE_SPEECH: "true" } }),
         ),
       ),
     ),
@@ -927,7 +944,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     });
 
     assert.deepStrictEqual(configuration, {
-      appId: "com.t3tools.t3code",
+      appId: "io.github.milimithrandir.farpoint",
       teamId: "ABC1234567",
       rpDomains: ["example.clerk.accounts.dev"],
       provisioningProfilePath: "/tmp/t3code.provisionprofile",
@@ -950,7 +967,7 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       "clerk.example.com",
       "example.clerk.accounts.dev",
     ]);
-    assert.include(entitlements, "<string>ABC1234567.com.t3tools.t3code</string>");
+    assert.include(entitlements, "<string>ABC1234567.io.github.milimithrandir.farpoint</string>");
     assert.include(entitlements, "<string>webcredentials:clerk.example.com</string>");
     assert.include(entitlements, "<string>webcredentials:example.clerk.accounts.dev</string>");
     assert.include(entitlements, "<key>com.apple.security.cs.allow-jit</key>");

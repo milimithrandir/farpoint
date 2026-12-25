@@ -17,18 +17,28 @@ Suppose you ask your agent to improve a benchmark score. It keeps adding feature
 
 Farpoint can change a tactic within the original goal and permissions. If the goal itself needs replacing, the coordinator should ask. You can redirect it at any time.
 
-## Run locally
+## Mac desktop app
 
-This is a **web preview from source**. Use Node.js 26 (the repository pins 26.15.1), Git and a signed-in Codex or Claude Code CLI. Install Rust and Cargo for the native resource monitor.
+Farpoint uses T3 Code’s Electron desktop shell. The app launches its own local server and opens directly to your projects. It uses its own macOS profile and stores project data in `~/.farpoint`. You can keep T3 Code installed alongside it. Sign in to the Codex or Claude Code CLI before starting your first project.
+
+### Build on Apple silicon
+
+Install Node.js 26 (the repository pins 26.15.1), Git, Apple command line tools, Rust and Cargo. From a terminal, run
 
 ```sh
 git clone https://github.com/milimithrandir/farpoint.git
 cd farpoint
 npx --yes pnpm@12.26.0 install --frozen-lockfile
-npm run farpoint
+FARPOINT_SKIP_APPLE_SPEECH=true npx --yes pnpm@12.26.0 run dist:desktop:artifact \
+  --platform mac --arch arm64 --target dir --output-dir release/farpoint-mac
+open release/farpoint-mac/mac-arm64/Farpoint.app
 ```
 
-Open the local sign-in URL printed in your terminal. Keep that link private. Choose **New project** and start with a folder or a blank conversation. The launcher uses `~/.farpoint` for app state and disables usage telemetry. Your provider CLIs still use their own accounts and settings.
+Drag **Farpoint.app** into Applications to keep it. This local build is ad hoc signed, has no automatic updates and skips Apple’s on-device dictation helper. Omit `FARPOINT_SKIP_APPLE_SPEECH` with a compatible macOS 26 SDK to build the helper.
+
+Choose **New project** and start with a folder or a blank conversation. Usage telemetry is off. Your provider CLIs still use their own accounts and settings.
+
+For browser-based development, quit the desktop app before running `npm run farpoint` with the same data directory. Keep the printed local sign-in URL private.
 
 | Setting                | Default       | Purpose                                           |
 | ---------------------- | ------------- | ------------------------------------------------- |
@@ -52,6 +62,6 @@ The server checks whether to pass on a recommendation. The coordinator decides h
 npx --no-install vp test run apps/server/src/orchestration-v2/Farpoint.test.ts
 ```
 
-The [review policy](apps/server/src/orchestration-v2/Farpoint.ts), [coordinator instructions](packages/provider-core/src/server/orchestrationInstructions.ts) and [web conversation](apps/web/src/components/chat) are the main Farpoint changes. The upstream monorepo also contains desktop, mobile, deployment and release tooling. Those targets have no Farpoint release. Some inherited settings and technical names still refer to upstream.
+The [review policy](apps/server/src/orchestration-v2/Farpoint.ts), [coordinator instructions](packages/provider-core/src/server/orchestrationInstructions.ts) and [web conversation](apps/web/src/components/chat) are the main Farpoint changes. The Mac app is currently built from source. There are no notarized downloads or mobile releases. Some inherited settings and technical names still refer to upstream.
 
 [MIT license](LICENSE) · [Upstream trademark policy](TRADEMARK.md)
