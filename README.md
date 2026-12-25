@@ -46,6 +46,16 @@ For browser-based development, quit the desktop app before running `npm run farp
 | `FARPOINT_PORT_OFFSET` | `191`         | Shift development ports                           |
 | `FARPOINT_META`        | on            | Set to `off` before launch to disable Meta Review |
 
+### Use your projects in T3 Code on your phone
+
+Farpoint runs as a separate T3 environment. Your phone can open and reply to the same conversations while Farpoint runs on your Mac. Keep the Mac awake. Unsent drafts stay on the device where you wrote them.
+
+1. For a source build, copy the public settings from `.env.example` to `.env` before building. Keep any existing local settings.
+2. Open **Settings → Sharing & access** in Farpoint. Sign in to the T3 Connect account you use on your phone. Turn on **T3 Connect** for this Mac.
+3. In T3 Code on your phone or desktop, open **Settings → Environments** and select the Farpoint environment. If both hosts have the same name, run `~/.farpoint/bin/t3 environment name Farpoint` on your Mac.
+
+Connected devices can control projects with their existing permissions. Enable **Require approval for new devices** to check each new connection. See [remote access](docs/user/remote-access.md) for private network pairing and how to revoke access.
+
 ## Project controls
 
 - **Full access** is the default for new chats. Agents can run commands and edit files without asking first. For less access, change **Default permissions** in Settings or choose a mode for one chat. Project overrides and managed limits still apply.
