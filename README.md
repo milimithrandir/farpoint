@@ -54,11 +54,11 @@ For browser-based development, quit the desktop app before running `npm run farp
 
 ## How steering works
 
-1. **Check the goal.** On eligible project turns the server checks every ten turns, or at the five-turn midpoint when a delegate reports back. Send **Meta review** as its own message to request a check earlier.
-2. **Ask twice, blind.** Two fresh calls to the selected model see the same bounded conversation excerpts. The second makes the case for continuing without seeing the first answer.
-3. **Try to veto the change.** If both propose the same kind of intervention and quote real evidence, a third call checks whether their remedies agree. Endorsement must preserve the proposed next step and citation. The coordinator gets the decision and a prediction to check. A visible notice explains the direction change.
+1. **Review every ten turns.** Farpoint checks at the start of eligible project turns 11, 21, 31 and so on in the current context. A turn is a project run, which can include many tool calls. Send **Meta review** on its own for an earlier check.
+2. **Separate the goal from the strategy.** Meta Review names the outcome you want, the approach in use and the assumption connecting them. It checks that assumption against reported results. If the work is on track, the review ends quietly.
+3. **Confirm a proposed change.** A proposal must cite the project record. Meta-Meta Review sees the assessment and answers only whether it agrees. A confirmed proposal appears in the conversation and guides the coordinator within your existing permissions. Replacing the goal requires your input.
 
-Checks run at turn boundaries. They cannot interrupt a tool in progress. Each review can use **two or three additional model calls** and delay turn startup by up to 90 seconds. Calls and delegated work use your provider allowance and may incur charges. Meta Review currently targets Codex and Claude Code. The Codex review runs read-only and can still read files. Claude review tools are disabled.
+Checks run at turn boundaries. They cannot interrupt a tool in progress. Each review can use **one or two additional model calls** and delay turn startup by up to 90 seconds. Calls and delegated work use your provider allowance and may incur charges. Meta Review currently targets Codex and Claude Code. The Codex review runs read-only and can still read files. Claude review tools are disabled.
 
 The server checks whether to pass on a recommendation. The coordinator decides how to execute it using its existing permissions. This is experimental guidance, with no independent spending cap or guarantee against a shared reasoning mistake. See [Meta Review internals and evidence](docs/farpoint-meta-review.md).
 

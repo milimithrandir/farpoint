@@ -4,11 +4,15 @@ A project can spend hours eliminating plausible causes and still have a failing 
 A better reason to intervene is that the agent keeps repeating the same failed experiment without learning
 anything. The key question for Meta Review is whether a specific change would improve the user's outcome.
 
-Farpoint asks the selected model for two judgments in separate calls. The second reviewer sees the same
-project record and must make the strongest case for continuing. It cannot see the first judgment. When
-both recommend the same change of direction and cite the record, a third call sees both proposals and can
-veto the first. **Only the first two judgments are blind.** The critique tests whether their diagnoses and
-remedies agree. All three calls can share a mistaken assumption.
+Every ten project turns, Meta Review separates the user's goal and constraints from the current strategy.
+It identifies the assumption that connects the two and checks it against reported outcomes. For example,
+optimizing a small development panel helps win a competition only if the panel predicts the relevant score.
+A request to keep going does not establish that the panel is predictive.
+
+A recommendation to continue ends the check immediately. For a supported proposed intervention,
+Meta-Meta Review receives the same project record and the first assessment. It returns one boolean.
+Only explicit agreement can forward the proposal. This saves calls, but the second model call sees
+the first answer and can inherit its mistakes.
 
 ## Evidence from agent runs
 
@@ -36,8 +40,8 @@ remedies agree. All three calls can share a mistaken assumption.
 - More discussion can make answers more alike. [Lian's controlled comparison](https://arxiv.org/abs/2612.04570)
   found no advantage for debate over matched private revision on the reasoning tasks studied.
 
-These studies address parts of the design. None evaluates Farpoint's two judgments plus a conditional
-critique, or establishes an optimal review interval. The linked arXiv studies are preprints from 2026.
+These studies address parts of the design. None evaluates Farpoint's assessment plus a conditional
+agreement check, or establishes an optimal review interval. The linked arXiv studies are preprints from 2026.
 The evidence was reviewed on December 25, 2026.
 
 ## Why the policy is conservative
@@ -45,9 +49,8 @@ The evidence was reviewed on December 25, 2026.
 1. **Track what changed.** At each review, compare the latest user goal with the last verified milestone,
    the failed assumption and the next check. A quoted report establishes what was said. The executor
    still needs to check the actual result against the current revision.
-2. **Give the critique a narrow veto.** Two reviewers might both say “change” while proposing incompatible
-   fixes. Reject the pivot if the remedies conflict, the evidence is stale or a newer user instruction
-   supersedes it. Keep the existing scope and permissions. Ask the user before replacing their goal.
+2. **Check agreement.** The second call agrees only if the proposal and its next step fit the evidence,
+   goal and permissions. Disagreement or uncertainty leaves the current direction in place.
 3. **Make one reversible change and test its prediction.** If the same test repeatedly fails before
    reaching the modified code, check the fixture in isolation. If it passes, revisit the diagnosis.
    Preserve earlier work and wait for new evidence before steering again.
@@ -55,7 +58,7 @@ The evidence was reviewed on December 25, 2026.
 ## Implementation boundaries
 
 The [server policy](../apps/server/src/orchestration-v2/Farpoint.ts) checks literal evidence,
-action categories and the endorsed next step. Semantic compatibility is a judgment by the model.
+required fields and explicit agreement. The model judges whether the evidence supports the recommendation.
 The review packet keeps the initial brief and recent turns in the current context. It caps each
 excerpt at 1,200 characters. Conversation text may contain sensitive information, incomplete reports
 or misleading instructions. The policy asks the model to treat it as data.
@@ -67,5 +70,5 @@ without a recommendation.
 
 The [policy tests](../apps/server/src/orchestration-v2/Farpoint.test.ts) exercise control flow.
 To evaluate usefulness, compare matched coding tasks under equal total budgets. Count regressions
-and unnecessary pivots alongside recoveries, including cases where both reviewers chose to continue.
+and unnecessary pivots alongside recoveries, including cases where the first reviewer chose to continue.
 No real-world improvement has been established.

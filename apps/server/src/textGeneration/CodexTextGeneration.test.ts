@@ -189,10 +189,27 @@ function withFakeCodexEnv<A, E, R>(
 }
 
 it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
+  it.effect("decodes a boolean Meta-Meta Review decision", () =>
+    withFakeCodexEnv({ output: '{"agree":false}' }, (generation) =>
+      Effect.gen(function* () {
+        const result = yield* generation.generateMetaReview!({
+          phase: "confirm",
+          cwd: process.cwd(),
+          modelSelection: DEFAULT_TEST_MODEL_SELECTION,
+          prompt: "Do you agree?",
+        });
+        expect(result).toEqual({ agree: false });
+      }),
+    ),
+  );
+
   it.effect(
     "pins Meta Review to the requested model even when discovery lists only a fallback",
     () => {
       const vote = {
+        goal: "Reduce latency",
+        strategy: "Optimize startup",
+        assumption: "Startup dominates latency",
         action: "continue",
         evidence: "m1",
         quote: "A successful check",
@@ -209,6 +226,7 @@ it.layer(layerCodexTextGenerationTest)("CodexTextGeneration", (it) => {
         (generation) =>
           Effect.gen(function* () {
             const result = yield* generation.generateMetaReview!({
+              phase: "assess",
               cwd: process.cwd(),
               modelSelection: DEFAULT_TEST_MODEL_SELECTION,
               prompt: "Assess the current direction.",

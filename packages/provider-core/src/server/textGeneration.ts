@@ -122,6 +122,9 @@ export interface TranscriptionPostProcessingResult {
 }
 
 export interface MetaJudgment {
+  goal: string;
+  strategy: string;
+  assumption: string;
   action: "continue" | "measure" | "change" | "pause" | "ask";
   evidence: string;
   quote: string;
@@ -133,10 +136,11 @@ export interface MetaJudgment {
 export interface ProviderTextGeneration {
   /** Optional, fresh, structured generation on the exact project selection. */
   readonly generateMetaReview?: (input: {
+    phase: "assess" | "confirm";
     cwd: string;
     prompt: string;
     modelSelection: ModelSelection;
-  }) => Effect.Effect<MetaJudgment, TextGenerationError>;
+  }) => Effect.Effect<MetaJudgment | { agree: boolean }, TextGenerationError>;
   readonly generateTranscriptionPostProcessing: (
     input: TranscriptionPostProcessingInput,
   ) => Effect.Effect<TranscriptionPostProcessingResult, TextGenerationError>;

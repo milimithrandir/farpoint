@@ -31,6 +31,9 @@ const messages: Entry[] = [
   { role: "user", createdBy: "user", text: "Keep going.", streaming: false },
 ];
 const pivot: MetaJudgment = {
+  goal: "Win the competition without new spending.",
+  strategy: "Optimize using a small panel.",
+  assumption: "The panel reliably predicts the final ranking.",
   action: "measure",
   evidence: "m1",
   quote: "winner 4th, 23rd and 9th",
@@ -39,7 +42,10 @@ const pivot: MetaJudgment = {
   verify: "Check rank agreement.",
 };
 const stay: MetaJudgment = { ...pivot, action: "continue" };
-const simulate = Effect.fn("simulate")(function* (votes: MetaJudgment[], stopAfter = 4) {
+const simulate = Effect.fn("simulate")(function* (
+  votes: (MetaJudgment | { agree: boolean })[],
+  stopAfter = 3,
+) {
   const calls: string[] = [];
   const result = yield* review({
     messages,
@@ -48,6 +54,7 @@ const simulate = Effect.fn("simulate")(function* (votes: MetaJudgment[], stopAft
     current: Effect.sync(() => calls.length < stopAfter),
     generate: (input) => {
       expect(input.modelSelection).toBe(modelSelection);
+      expect(input.phase).toBe(calls.length === 0 ? "assess" : "confirm");
       calls.push(input.prompt);
       return Effect.succeed(votes[calls.length - 1]!);
     },
@@ -76,9 +83,8 @@ describe("Farpoint project decisions", () => {
       ),
     ).toEqual([run(1), ...Array.from({ length: 14 }, (_, i) => run(i + 37))]);
   });
-  test("triggers on completed blocks and earlier delegated checkpoints", () => {
-    expect([1, 2, 6, 10, 11, 12, 21].filter((n) => due(n, false))).toEqual([11, 21]);
-    expect(due(6, true)).toBe(true);
+  test("checks every ten turns with no midpoint exception", () => {
+    expect(Array.from({ length: 31 }, (_, i) => i + 1).filter(due)).toEqual([11, 21, 31]);
   });
   test("preserves the original goal and latest direction with bounded evidence", () => {
     const entries = packet([
@@ -92,59 +98,51 @@ describe("Farpoint project decisions", () => {
     expect(entries.at(-1)?.text).toBe("Keep going.");
     expect(entries.length).toBeLessThanOrEqual(16);
   });
-  it.effect("seals the second opinion before exposing it to the first", () =>
+  it.effect("asks only for agreement with the complete evidence-backed assessment", () =>
     Effect.gen(function* () {
-      const { calls, result } = yield* simulate([
-        pivot,
-        { ...pivot, reason: "Poor predictive power." },
-        pivot,
-      ]);
-      expect(calls).toHaveLength(3);
-      expect(calls[1]).not.toContain(pivot.reason);
-      expect(calls[2]).toContain(pivot.reason);
-      expect(calls[2]).toContain("Poor predictive power.");
-      expect(result.context).toContain(pivot.verify);
+      const { calls, result } = yield* simulate([pivot, { agree: true }]);
+      expect(calls).toHaveLength(2);
+      expect(calls[0]).toContain("goal, strategy, assumption");
+      expect(calls[0]).toContain("Keep going.");
+      expect(calls[1]).toContain(JSON.stringify(pivot));
+      expect(calls[1]).toContain('{"agree":false}');
+      for (const field of [pivot.goal, pivot.strategy, pivot.assumption, pivot.verify])
+        expect(result.context).toContain(field);
       expect(result.notice).toContain(pivot.next);
     }),
   );
-  it.effect("keeps productive work quiet", () =>
+  it.effect("keeps productive work quiet without a second call", () =>
     Effect.gen(function* () {
-      const { calls, result } = yield* simulate([stay, stay]);
-      expect(calls).toHaveLength(2);
+      const { calls, result } = yield* simulate([stay]);
+      expect(calls).toHaveLength(1);
       expect(result).toBe(silent);
     }),
   );
-  it.effect("rejects disagreement and a critique veto", () =>
+  it.effect("requires explicit agreement and never accepts a counterproposal", () =>
     Effect.gen(function* () {
-      expect((yield* simulate([pivot, stay])).result).toBe(disagreement);
-      expect((yield* simulate([pivot, pivot, stay])).result).toBe(disagreement);
+      expect((yield* simulate([pivot, { agree: false }])).result).toBe(disagreement);
+      expect((yield* simulate([pivot, pivot])).result).toBe(disagreement);
     }),
   );
-  it.effect("rejects fabricated quotations and references", () =>
+  it.effect("rejects unsupported changes before seeking agreement", () =>
     Effect.gen(function* () {
       for (const invalid of [
         { ...pivot, quote: "invented report" },
         { ...pivot, evidence: "m9" },
+        { ...pivot, goal: " " },
+        { ...pivot, strategy: "" },
+        { ...pivot, assumption: "" },
       ]) {
-        expect((yield* simulate([invalid, pivot])).result).toBe(disagreement);
-        expect((yield* simulate([pivot, pivot, invalid])).result).toBe(disagreement);
+        const { calls, result } = yield* simulate([invalid]);
+        expect(calls).toHaveLength(1);
+        expect(result).toBe(disagreement);
       }
     }),
   );
-  it.effect("vetoes a different remedy or quote even with the same category", () =>
+  it.effect("discards stale decisions and stops further calls", () =>
     Effect.gen(function* () {
-      for (const audit of [
-        { ...pivot, next: "Collect new paid data." },
-        { ...pivot, quote: "Our test ranked" },
-      ]) {
-        expect((yield* simulate([pivot, pivot, audit])).result).toBe(disagreement);
-      }
-    }),
-  );
-  it.effect("discards stale votes and stops further calls", () =>
-    Effect.gen(function* () {
-      for (const limit of [0, 1, 2, 3]) {
-        const { calls, result } = yield* simulate([pivot, pivot, pivot], limit);
+      for (const limit of [0, 1, 2]) {
+        const { calls, result } = yield* simulate([pivot, { agree: true }], limit);
         expect(calls).toHaveLength(limit);
         expect(result).toBe(silent);
       }
@@ -152,10 +150,9 @@ describe("Farpoint project decisions", () => {
   );
   it.effect("escalates replacement of the user's goal", () =>
     Effect.gen(function* () {
-      const replace: MetaJudgment = { ...pivot, action: "ask" };
-      expect((yield* simulate([replace, replace, replace])).result.context).toContain(
-        "ask before replacing",
-      );
+      expect(
+        (yield* simulate([{ ...pivot, action: "ask" }, { agree: true }])).result.context,
+      ).toContain("ask before replacing");
     }),
   );
 });

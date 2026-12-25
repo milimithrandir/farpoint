@@ -1226,7 +1226,7 @@ const layerSharedApplicationDataPlaneTest = Layer.mergeAll(
 );
 
 it.effect(
-  "Farpoint Meta Review forwards an audited proposal with evidence from a completed turn",
+  "Farpoint Meta Review forwards a confirmed proposal with evidence from a completed turn",
   () =>
     Effect.gen(function* () {
       vi.stubEnv("FARPOINT_META", "on");
@@ -1246,7 +1246,11 @@ it.effect(
           generateMetaReview: (input) =>
             Effect.sync(() => {
               calls.push(input);
+              if (input.phase === "confirm") return { agree: true };
               return {
+                goal: "Reduce latency.",
+                strategy: "Optimize a proxy.",
+                assumption: "This predicts user-visible latency.",
                 action: "measure" as const,
                 evidence: "m1",
                 quote,
@@ -1334,15 +1338,15 @@ it.effect(
           ],
         });
         const reviewed = yield* send("Meta Review");
-        assert.lengthOf(calls, 3);
+        assert.lengthOf(calls, 2);
         for (const call of calls) {
           assert.equal(call.cwd, cwd);
           assert.deepEqual(call.modelSelection, modelSelection);
           assert.include(call.prompt, "Reduce latency");
           assert.include(call.prompt, quote);
         }
-        assert.notInclude(calls[1]!.prompt, next);
-        assert.include(calls[2]!.prompt, next);
+        assert.notInclude(calls[0]!.prompt, next);
+        assert.include(calls[1]!.prompt, next);
         const turns = yield* Ref.get(captured);
         assert.lengthOf(turns, 2);
         assert.include(turns[1]!.text, next);

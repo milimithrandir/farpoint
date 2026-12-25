@@ -2122,10 +2122,7 @@ export const layer: Layer.Layer<
         metaMode !== "off" &&
         !run.freshContext &&
         !input.reprocessing &&
-        (Farpoint.due(
-          run.ordinal - Math.max(0, contextBoundary - 1),
-          message.delegatedCompletion !== undefined,
-        ) ||
+        (Farpoint.due(run.ordinal - Math.max(0, contextBoundary - 1)) ||
           (message.createdBy === "user" && /^meta review[.!?]?$/i.test(message.text.trim()))) &&
         attempt.reason === "initial" &&
         !run.restartContinuationOfRunId

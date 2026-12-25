@@ -235,12 +235,23 @@ export function fromRunner(
       });
     });
 
-  const generateMetaReview: NonNullable<ProviderTextGeneration["generateMetaReview"]> = (input) =>
-    run({
+  const generateMetaReview: NonNullable<ProviderTextGeneration["generateMetaReview"]> = ({
+    phase,
+    ...input
+  }) => {
+    const request = {
       ...input,
-      operation: "generateMetaReview",
-      responseTimeout: "45 seconds",
+      operation: "generateMetaReview" as const,
+      responseTimeout: "45 seconds" as const,
+    };
+    if (phase === "confirm")
+      return run({ ...request, outputSchema: Schema.Struct({ agree: Schema.Boolean }) });
+    return run({
+      ...request,
       outputSchema: Schema.Struct({
+        goal: Schema.String,
+        strategy: Schema.String,
+        assumption: Schema.String,
         action: Schema.Literals(["continue", "measure", "change", "pause", "ask"]),
         evidence: Schema.String,
         quote: Schema.String,
@@ -249,6 +260,7 @@ export function fromRunner(
         verify: Schema.String,
       }),
     });
+  };
 
   const generateReviewGuide: ProviderTextGeneration["generateReviewGuide"] = Effect.fn(
     `${name}.generateReviewGuide`,
