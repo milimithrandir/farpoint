@@ -16,7 +16,6 @@ import {
 } from "@t3tools/client-runtime/state/subagent-display";
 import {
   isTerminalSubagentStatus,
-  promptTitle,
   workflowMemberModelSelection,
   type RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -86,6 +85,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
+import { AgentExecutionMap, panelAgentTitle } from "./AgentExecutionMap";
 import { AgentElapsed, WorkflowMemberElapsed } from "./AgentElapsed";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { phaseElapsed } from "./ThreadLineageWorkflowRow";
@@ -467,13 +467,7 @@ function SubagentRowItem(props: {
     );
   }
 
-  const title = formatSubagentDisplayTitle(
-    nonEmptyTitle(workflowGroup?.workflow.workflowName) ??
-      nonEmptyTitle(childShell?.title) ??
-      nonEmptyTitle(subagent?.title) ??
-      (subagent && subagent.prompt.trim().length > 0 ? promptTitle(subagent.prompt) : null) ??
-      gt`Subagent`,
-  );
+  const title = panelAgentTitle(row, gt`Subagent`);
   const metadataSelection =
     subagent?.modelSelection ?? (subagent?.model?.trim() ? undefined : childShell?.modelSelection);
   const providerInstanceId =
@@ -1024,6 +1018,11 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
         }}
       >
         <div data-testid="thread-subagents-panel" className="flex h-full min-h-0 flex-col">
+          <AgentExecutionMap
+            overview={overview}
+            environmentId={environmentId}
+            openInMain={openInMain}
+          />
           <ScrollArea scrollFade className="min-h-0 flex-1">
             <div
               ref={(node) =>

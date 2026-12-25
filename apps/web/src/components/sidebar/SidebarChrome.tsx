@@ -2,7 +2,8 @@ import { APP_BASE_NAME } from "../../branding";
 import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
-import { memo } from "react";
+import { memo, lazy, Suspense, useState } from "react";
+import { AudioLinesIcon } from "lucide-react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useAtomValue } from "@effect/atom-react";
@@ -340,13 +341,31 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   );
 });
 
+const VoiceCommander = lazy(async () => ({
+  default: (await import("../farpoint/VoiceCommander")).VoiceCommander,
+}));
+
 export const SidebarChromeFooter = memo(function SidebarChromeFooter({
   isElectron,
 }: {
   isElectron: boolean;
 }) {
+  const [commander, setCommander] = useState(false);
   return (
     <SidebarFooter className="@container">
+      <Button
+        variant="ghost"
+        size="sm"
+        className="justify-start"
+        onClick={() => setCommander(true)}
+      >
+        <AudioLinesIcon /> <T>Voice Commander</T>
+      </Button>
+      {commander && (
+        <Suspense fallback={null}>
+          <VoiceCommander close={() => setCommander(false)} />
+        </Suspense>
+      )}
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
         <SidebarProviderUpdatePill />

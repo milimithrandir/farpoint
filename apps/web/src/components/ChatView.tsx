@@ -398,6 +398,7 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
+import { FarpointCapacity } from "./chat/FarpointCapacity";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -4220,6 +4221,56 @@ export default function ChatView(props: ChatViewProps) {
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
             <ChatHeader
+              trailing={
+                isServerThread &&
+                serverProjection &&
+                canOperateThread &&
+                !isProviderSubagent &&
+                !backgroundThread ? (
+                  <FarpointCapacity
+                    key={routeThreadKey}
+                    environmentId={environmentId}
+                    projection={serverProjection}
+                    blocked={
+                      !activeProject ||
+                      activeProject.id !== serverProjection.thread.projectId ||
+                      activeThread.id !== serverProjection.thread.id ||
+                      activeEnvironment?.connection.phase !== "connected" ||
+                      threadStatus !== "live" ||
+                      activeProviderInstanceId !==
+                        serverProjection.thread.modelSelection.instanceId ||
+                      activeUsageModel !== serverProjection.thread.modelSelection.model ||
+                      runtimeMode !== serverProjection.thread.runtimeMode ||
+                      hasQueuedTurns ||
+                      isSendBusy ||
+                      isResuming ||
+                      queuedRunEdit.isEditing ||
+                      isEnvironmentChanging ||
+                      isRevertingCheckpoint ||
+                      feedbackUploading ||
+                      isPreparingWorktree ||
+                      worktreeSetupBlocksSend ||
+                      projectCloneSendBlockReason !== null ||
+                      missingWorkspace !== null ||
+                      threadHandoffSendBlockReason(activeThreadShell, messages) !== null
+                    }
+                    needsInput={
+                      pendingApprovals.length > 0 ||
+                      pendingUserInputs.length > 0 ||
+                      childInputNow != null ||
+                      activeThreadShell?.hasPendingApprovals === true ||
+                      activeThreadShell?.hasPendingUserInput === true
+                    }
+                    failed={threadError !== null || threadSyncError !== null}
+                    busy={
+                      isWorking ||
+                      phase === "connecting" ||
+                      phase === "running" ||
+                      backgroundWorkHoldsCompletion(pendingBackgroundTasks)
+                    }
+                  />
+                ) : null
+              }
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}

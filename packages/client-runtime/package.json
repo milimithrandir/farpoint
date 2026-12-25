@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./farpoint-commander": "./src/farpointCommander.ts",
     "./thread-message-jump": "./src/threadMessageJump.ts",
     "./html-render-citation": "./src/htmlRenderCitation.ts",
     "./access-matrix": "./src/accessMatrix.ts",
@@ -81,6 +82,7 @@
     "./provider-update-all": "./src/providerUpdateAll.ts",
     "./text-generators": "./src/textGenerators.ts",
     "./usage-sources": "./src/usageSources.ts",
+    "./farpoint-capacity": "./src/farpointCapacity.ts",
     "./chatgpt-accounts": "./src/chatGptAccounts.ts",
     "./provider-sign-in": "./src/providerSignIn.ts",
     "./provider-instance-draft": "./src/providerInstanceDraft.ts",
